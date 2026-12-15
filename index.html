@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blokkenwereld</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b3a6b">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; font-family: monospace; background: #87c4f0; user-select: none; }
+    canvas { display: block; }
+    [hidden] { display: none !important; }
+    #kruis { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 26px; pointer-events: none; mix-blend-mode: difference; }
+    #onder { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    #itemnaam { color: white; text-shadow: 2px 2px black; font-size: 15px; height: 18px; transition: opacity .4s; text-transform: capitalize; }
+    #hotbar { display: flex; background: rgba(0,0,0,.45); padding: 3px; border: 2px solid #222; }
+    .vak { width: 44px; height: 44px; background: #8b8b8b; border: 3px solid; border-color: #373737 #fff #fff #373737; position: relative; flex: none; }
+    .vak:hover { background: #a4a4a4; }
+    .vak img { width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+    #hotbar .vak { background: rgba(120,120,120,.55); border-color: #555; }
+    #hotbar .vak.actief { border-color: white; outline: 2px solid #222; z-index: 1; }
+    .aantal { position: absolute; right: 1px; bottom: -1px; color: white; font-weight: bold; text-shadow: 2px 2px #222; pointer-events: none; }
+    .slijt { position: absolute; left: 3px; bottom: 2px; height: 3px; }
+    #inhand { position: fixed; right: 9%; bottom: -20px; width: 190px; height: 190px; background-size: contain; image-rendering: pixelated; pointer-events: none; transform-origin: 100% 100%; }
+    #inhand.arm { background: #c99a76; width: 70px; height: 150px; border-left: 20px solid #a97c5c; }
+    #flits { position: fixed; inset: 0; background: red; opacity: 0; pointer-events: none; }
+    #chat { position: fixed; left: 8px; bottom: 110px; color: white; text-shadow: 1px 1px black; font-size: 14px; pointer-events: none; }
+    #chat div { background: rgba(0,0,0,.4); padding: 2px 6px; }
+    #debug { position: fixed; left: 6px; top: 6px; color: white; background: rgba(0,0,0,.5); padding: 4px 8px; }
+    #opdracht { position: fixed; left: 8px; bottom: 80px; width: 60%; background: rgba(0,0,0,.7); color: white; border: 1px solid #999; padding: 6px; font: inherit; }
+    .scherm { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 9px; color: white; text-align: center; overflow: auto; }
+    #menu { justify-content: safe center; padding: 12px; position: fixed; background: #0b3a6b; }
+    #zee { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+    #zeebodem { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+    #held { position: absolute; right: 9%; bottom: 9%; width: 150px; height: 300px; image-rendering: pixelated; }
+    @media (max-width: 760px) { #held { display: none; } }
+    #menu > .paneel, #menu > #status { position: relative; z-index: 1; }
+    #versie { position: fixed; z-index: 2; left: 8px; bottom: 6px; color: #fff; text-shadow: 1px 1px #000; }
+    #titelblok { position: relative; z-index: 1; margin-bottom: 52px; }
+    #accountbalk { color: #ffe36b; text-shadow: 1px 1px #000; margin-bottom: 6px; }
+    #titel { width: min(640px, 92vw); height: auto; image-rendering: pixelated; filter: drop-shadow(0 8px 6px rgba(0,0,0,.45)); }
+    #titelblok .onderschrift { position: absolute; right: -2%; bottom: -34px; margin: 0; transform: rotate(-14deg); font-weight: bold; font-size: clamp(13px, 2.4vw, 20px); animation: tik 1s ease-in-out infinite alternate; }
+    @keyframes tik { from { transform: rotate(-14deg) scale(1); } to { transform: rotate(-14deg) scale(1.1); } }
+    #menu h1 { font-size: clamp(30px, 8vw, 68px); letter-spacing: 4px; color: #e9e4d4; text-shadow: 0 3px #8a8474, 0 6px #4c483e, 0 10px 12px rgba(0,0,0,.6); }
+    #menu h2 { text-shadow: 2px 2px #222; }
+    .paneel { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(520px, 100%); }
+    .onderschrift { color: #ffe36b; margin-bottom: 18px; text-shadow: 2px 2px #3a3000; }
+    .breed { width: min(340px, 100%); }
+    .rij { display: flex; gap: 10px; width: 100%; justify-content: center; }
+    .rij button { flex: 1; max-width: 250px; }
+    .paneel label { display: flex; flex-direction: column; gap: 4px; width: min(340px, 100%); text-align: left; }
+    #lijst { width: 100%; height: min(300px, 42vh); overflow-y: auto; background: rgba(0,0,0,.55); border: 2px solid #000; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+    #lijst .wereld { display: flex; gap: 10px; align-items: center; text-align: left; padding: 5px; border: 2px solid transparent; cursor: pointer; flex: none; }
+    #lijst .wereld.gekozen { border-color: white; background: rgba(255,255,255,.12); }
+    #lijst .wereld canvas { width: 44px; height: 44px; image-rendering: pixelated; flex: none; }
+    #lijst .wereld b { display: block; font-size: 16px; }
+    #lijst .wereld small { color: #bbb; }
+    #lijst .leeg { margin: auto; color: #bbb; }
+    button:disabled { opacity: .45; cursor: default; }
+    button.rood { background: #8d3a32; }
+    #status { min-height: 18px; text-shadow: 1px 1px #000; }
+    button, input, select { font: inherit; font-size: 16px; }
+    button { cursor: pointer; padding: 8px 18px; background: #7d7d7d; color: white; border: 3px solid; border-color: #bbb #333 #333 #bbb; text-shadow: 1px 1px #222; }
+    button:hover { background: #7787b5; }
+    input, select { padding: 7px; }
+    #uitleg { font-size: 13px; line-height: 1.6; max-width: 640px; }
+    #doos { background: #c6c6c6; color: #222; padding: 12px; border: 4px solid; border-color: #fff #555 #555 #fff; display: flex; flex-direction: column; align-items: center; gap: 8px; max-height: 96vh; overflow: auto; }
+    .raster { display: grid; }
+    .negen { grid-template-columns: repeat(9, 44px); }
+    .scroll { max-height: 30vh; overflow-y: auto; }
+    .maak { display: flex; align-items: center; gap: 12px; }
+    .maak b { font-size: 28px; }
+    .kolom { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .voortgang { width: 44px; height: 8px; background: #555; }
+    .voortgang i { display: block; height: 100%; width: 0; background: #f90; }
+    .klein { font-size: 11px; }
+    .recept { display: flex; align-items: center; gap: 8px; padding: 3px; text-align: left; }
+    .recept span { width: 150px; }
+    .mini .vak { width: 22px; height: 22px; border-width: 1px; }
+    #cursor { position: fixed; width: 40px; height: 40px; pointer-events: none; z-index: 9; }
+    #cursor img { width: 100%; height: 100%; image-rendering: pixelated; }
+    #dood { background: rgba(120,0,0,.65); }
+    #dood h2 { font-size: 40px; }
+  </style>
+</head>
+<body>
+  <div id="kruis">+</div>
+  <div id="inhand" class="arm"></div>
+  <div id="flits"></div>
+  <div id="onder">
+    <div id="itemnaam"></div>
+    <canvas id="balken" width="380" height="36"></canvas>
+    <div id="hotbar"></div>
+  </div>
+  <div id="debug" hidden></div>
+  <div id="chat"></div>
+  <input id="opdracht" hidden autocomplete="off">
+  <div id="venster" class="scherm" hidden><div id="doos"></div></div>
+  <div id="cursor"></div>
+  <div id="dood" class="scherm" hidden>
+    <h2>Je bent af!</h2>
+    <p>Je spullen liggen waar je was. Je hebt 5 minuten om ze op te halen.</p>
+    <button id="herleef">Opnieuw beginnen</button>
+  </div>
+  <div id="menu" class="scherm">
+    <div id="zee"><canvas id="zeebodem"></canvas><canvas id="held"></canvas></div>
+    <div id="titelblok"><canvas id="titel"></canvas><p class="onderschrift">bouwen, graven, overleven!</p></div>
+
+    <section id="p-inloggen" class="paneel" hidden>
+      <h2>Inloggen</h2>
+      <label>E-mailadres<input id="mail" type="email" maxlength="80" autocomplete="username"></label>
+      <label>Wachtwoord<input id="wachtwoord" type="password" maxlength="100" autocomplete="current-password"></label>
+      <div class="rij">
+        <button id="inlog">Inloggen</button>
+        <button id="registreer">Account maken</button>
+      </div>
+      <p class="klein">Nieuw hier? Vul je gegevens in en kies Account maken. Je wachtwoord heeft minstens 6 tekens.</p>
+    </section>
+
+    <section id="p-titel" class="paneel">
+      <p id="accountbalk">Ingelogd als <b id="wie"></b></p>
+      <button class="breed" id="naarwerelden">Spelen</button>
+      <button class="breed" data-naar="p-instellingen">Instellingen</button>
+      <button class="breed" data-naar="p-uitleg">Besturing</button>
+      <button class="breed" id="uitlog">Uitloggen</button>
+      <small id="opslagstatus"></small>
+    </section>
+
+    <section id="p-werelden" class="paneel" hidden>
+      <h2>Kies een wereld</h2>
+      <div id="lijst"></div>
+      <div class="rij">
+        <button id="speelwereld" disabled>Speel wereld</button>
+        <button id="naarnieuw">Nieuwe wereld</button>
+      </div>
+      <div class="rij">
+        <button id="wiswereld" disabled>Verwijderen</button>
+        <button data-naar="p-titel">Terug</button>
+      </div>
+      <div class="rij" id="backuprij">
+        <button id="backupsave">Back-up opslaan</button>
+        <button id="backupload">Back-up laden</button>
+      </div>
+      <input type="file" id="backupfile" accept=".json,application/json" hidden>
+    </section>
+
+    <section id="p-nieuw" class="paneel" hidden>
+      <h2>Nieuwe wereld</h2>
+      <label>Naam<input id="naam" maxlength="30" autocomplete="off"></label>
+      <label>Spelmodus
+        <select id="modus"><option value="overleven">Overleven</option><option value="creatief">Creatief</option></select>
+      </label>
+      <label>Zaad (mag leeg)<input id="zaadveld" maxlength="30" autocomplete="off"></label>
+      <div class="rij">
+        <button id="laden">Wereld maken</button>
+        <button id="nieuwterug">Annuleren</button>
+      </div>
+    </section>
+
+    <section id="p-wissen" class="paneel" hidden>
+      <h2>Wereld verwijderen?</h2>
+      <p id="wisvraag"></p>
+      <div class="rij">
+        <button id="wisja" class="rood">Ja, verwijderen</button>
+        <button id="wisnee">Nee</button>
+      </div>
+    </section>
+
+    <section id="p-pauze" class="paneel" hidden>
+      <h2 id="wereldtitel">Pauze</h2>
+      <button class="breed" id="spelen">Spelen</button>
+      <button class="breed" data-naar="p-instellingen">Instellingen</button>
+      <button class="breed" data-naar="p-uitleg">Besturing</button>
+      <button class="breed" id="opslaan">Nu opslaan</button>
+      <button class="breed" id="afsluiten">Opslaan en afsluiten</button>
+      <button class="breed rood" id="zonderopslaan" hidden>Toch afsluiten zonder opslaan</button>
+    </section>
+
+    <section id="p-instellingen" class="paneel" hidden>
+      <h2>Instellingen</h2>
+      <label>Zichtafstand: <span id="zichtwaarde">5</span><input id="zicht" type="range" min="2" max="9" value="5"></label>
+      <label>Geluid<input id="geluid" type="range" min="0" max="100" value="50"></label>
+      <label>Muisgevoeligheid<input id="gevoel" type="range" min="30" max="250" value="100"></label>
+      <button class="breed terug">Klaar</button>
+    </section>
+
+    <section id="p-uitleg" class="paneel" hidden>
+      <h2>Besturing</h2>
+      <div id="uitleg">
+        WASD lopen &middot; Spatie springen/zwemmen &middot; Shift sluipen &middot; R of 2x W rennen<br>
+        Links: hakken/slaan (vasthouden) &middot; Rechts: plaatsen/gebruiken/eten<br>
+        E inventaris en craften &middot; 1-9 of scrollen kiezen &middot; Q weggooien<br>
+        T opdracht (/help) &middot; F3 info &middot; Esc pauze &middot; Creatief: 2x spatie = vliegen<br>
+        Aanraakscherm: veeg om te kijken &middot; tik = plaatsen/slaan &middot; vasthouden = hakken
+      </div>
+      <button class="breed terug">Klaar</button>
+    </section>
+
+    <section id="p-ander" class="paneel" hidden>
+      <h2>Het spel staat in een nieuw tabblad</h2>
+      <p>Laat dit tabblad open, anders wordt er niet opgeslagen.</p>
+    </section>
+
+    <p id="status"></p>
+    <small id="versie">Blokkenwereld v2</small>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="game.js"></script>
+  <script>
+    // alleen op https of localhost; zorgt dat het spel ook zonder internet start
+    if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  </script>
+</body>
+</html>
