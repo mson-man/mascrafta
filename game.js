@@ -201,6 +201,197 @@ function zoekRecept(raster, n) {
   }) || null;
 }
 // =============================================================
+// 1x. Extra blokken, voorwerpen en recepten (alles zelf bedacht)
+// Nieuwe blokken krijgen id 44 en hoger (maximaal 255), voorwerpen 269 en hoger.
+// =============================================================
+let volgBlok = 44, volgItem = 269;
+const nieuwBlok = (naam, o) => { blok(volgBlok, naam, o); return volgBlok++; };
+const nieuwItem = (naam, o) => { item(volgItem, naam, o); return volgItem++; };
+const N = naam => NAAM_ID[naam];
+
+// ---------- Kleuren (ook gebruikt voor de plaatjes in 2x-extra-textures.js) ----------
+const KLEUREN = {
+  rood: [200, 48, 48], oranje: [224, 128, 40], geel: [236, 208, 64], lichtgroen: [130, 200, 70],
+  groen: [60, 130, 50], turkoois: [40, 170, 160], lichtblauw: [100, 170, 230], blauw: [50, 80, 190],
+  paars: [130, 64, 170], roze: [232, 130, 170], bruin: [120, 80, 50], grijs: [110, 112, 118],
+  zwart: [30, 30, 34], wit: [236, 236, 232]
+};
+
+// ---------- Planten (staan op gras of aarde) ----------
+const GROND = [1, 2, 21];
+const nieuwePlanten = {
+  roos: GROND, zonnebloem: GROND, korenbloem: GROND, lavendel: GROND, madelief: GROND,
+  varen: GROND, klaver: GROND, distel: GROND, riet: [1, 2, 6, 21]
+};
+for (const [naam, op] of Object.entries(nieuwePlanten)) nieuwBlok(naam, plant(naam, { plantOp: op }));
+
+const WILDE_PLANTEN = ['roos', 'zonnebloem', 'korenbloem', 'lavendel', 'madelief', 'varen', 'klaver', 'distel'].map(N);
+
+// ---------- Verf (14 kleuren) ----------
+for (const k of Object.keys(KLEUREN)) nieuwItem('verf_' + k);
+const verf = k => N('verf_' + k);
+recept(['R'], { R: N('roos') }, verf('rood'), 2);
+recept(['Z'], { Z: N('zonnebloem') }, verf('geel'), 2);
+recept(['K'], { K: N('korenbloem') }, verf('blauw'), 2);
+recept(['L'], { L: N('lavendel') }, verf('paars'), 2);
+recept(['M'], { M: N('madelief') }, verf('wit'), 2);
+recept(['V'], { V: N('varen') }, verf('groen'), 2);
+recept(['K'], { K: 256 }, verf('zwart'), 1);
+const mengVerf = (a, b, uit) => recept(['AB'], { A: verf(a), B: verf(b) }, verf(uit), 2);
+mengVerf('rood', 'geel', 'oranje'); mengVerf('rood', 'wit', 'roze'); mengVerf('blauw', 'groen', 'turkoois');
+mengVerf('blauw', 'wit', 'lichtblauw'); mengVerf('groen', 'wit', 'lichtgroen'); mengVerf('zwart', 'wit', 'grijs');
+mengVerf('rood', 'groen', 'bruin');
+
+// ---------- Nieuwe metalen en edelstenen ----------
+const koperstaaf = nieuwItem('koperstaaf'), zilverstaaf = nieuwItem('zilverstaaf');
+const robijn = nieuwItem('robijn'), saffier = nieuwItem('saffier'), topaas = nieuwItem('topaas');
+
+const maakErts = (naam, drop, niveau) => nieuwBlok(naam, { tex: [naam], hard: 3, gereedschap: 'houweel', niveau, drop });
+const kopererts = maakErts('kopererts', 0, 2), zilvererts = maakErts('zilvererts', 0, 3);
+const robijnerts = maakErts('robijnerts', robijn, 3), saffiererts = maakErts('saffiererts', saffier, 3), topaaserts = maakErts('topaaserts', topaas, 3);
+BLOKKEN[kopererts].drop = kopererts; BLOKKEN[zilvererts].drop = zilvererts;   // smelten in de oven
+SMELT[kopererts] = koperstaaf; SMELT[zilvererts] = zilverstaaf;
+
+const metaal = [['koperblok', koperstaaf, 3], ['zilverblok', zilverstaaf, 4], ['robijnblok', robijn, 4], ['saffierblok', saffier, 4], ['topaasblok', topaas, 4]];
+for (const [naam, stof, hard] of metaal) {
+  const id = nieuwBlok(naam, { tex: [naam], hard, gereedschap: 'houweel', niveau: 2 });
+  recept(['XXX', 'XXX', 'XXX'], { X: stof }, id);
+  recept(['B'], { B: id }, stof, 9);
+}
+
+// Gereedschap van koper, zilver en robijn (zelfde opbouw als de eerste vier materialen)
+[
+  { naam: 'koperen', stof: koperstaaf, niveau: 2, snelheid: 5, duur: 190, schade: 1, kleur: '#d98a5a' },
+  { naam: 'zilveren', stof: zilverstaaf, niveau: 3, snelheid: 7, duur: 400, schade: 2, kleur: '#dfe3ee' },
+  { naam: 'robijnen', stof: robijn, niveau: 4, snelheid: 9, duur: 2200, schade: 4, kleur: '#e0345a' }
+].forEach(m => {
+  const mi = MATERIALEN.push(m) - 1;
+  SOORTEN.forEach((s, si) => {
+    const id = 300 + mi * 10 + si;
+    item(id, m.naam + '_' + s.soort, {
+      stapel: 1, gereedschap: s.soort, niveau: m.niveau, snelheid: m.snelheid,
+      duur: m.duur, schade: s.schade + m.schade, kleur: m.kleur
+    });
+    recept(s.patroon, { M: m.stof, S: 260 }, id);
+  });
+});
+
+// ---------- Steensoorten ----------
+const steenSoort = (naam, tex, hard = 1.5) => nieuwBlok(naam, { tex, hard, gereedschap: 'houweel', niveau: 1 });
+const marmer = steenSoort('marmer', ['marmer']);
+const marmerGep = steenSoort('gepolijst_marmer', ['marmerGep']);
+const graniet = steenSoort('graniet', ['graniet']);
+const granietGep = steenSoort('gepolijst_graniet', ['granietGep']);
+const basalt = steenSoort('basalt', ['basaltTop', 'basalt', 'basaltTop']);
+const basaltGep = steenSoort('gepolijst_basalt', ['basaltGep']);
+const leisteen = steenSoort('leisteen', ['leisteen']);
+const leisteenStenen = steenSoort('leisteenstenen', ['leisteenStenen']);
+const kalksteen = steenSoort('kalksteen', ['kalksteen'], 1);
+const mosStenen = steenSoort('mosstenen', ['mosStenen']);
+recept(['SV'], { S: 3, V: verf('wit') }, marmer, 2);
+recept(['SV'], { S: 3, V: verf('rood') }, graniet, 2);
+recept(['SV'], { S: 3, V: verf('zwart') }, basalt, 2);
+recept(['SV'], { S: 3, V: verf('blauw') }, leisteen, 2);
+recept(['SV'], { S: 42, V: verf('wit') }, kalksteen, 2);
+recept(['SV'], { S: 30, V: N('varen') }, mosStenen, 2);
+for (const [bron, uit] of [[marmer, marmerGep], [graniet, granietGep], [basalt, basaltGep], [leisteen, leisteenStenen]]) {
+  recept(['XX', 'XX'], { X: bron }, uit, 4);
+}
+
+// ---------- Dakpannen en tegels ----------
+const dakKleuren = ['rood', 'blauw', 'groen', 'grijs'];
+const tegelKleuren = ['wit', 'zwart', 'blauw', 'geel'];
+const klei = nieuwBlok('klei', { tex: ['klei'], hard: 0.6, gereedschap: 'schep' });
+const gebakkenKlei = nieuwBlok('gebakken_klei', { tex: ['gebakkenKlei'], hard: 1.5, gereedschap: 'houweel', niveau: 1 });
+recept(['AZ', 'ZA'], { A: 2, Z: 6 }, klei, 2);
+SMELT[klei] = gebakkenKlei;
+for (const k of dakKleuren) {
+  const id = nieuwBlok('dakpan_' + k, { tex: ['dakpan_' + k], hard: 1.5, gereedschap: 'houweel', niveau: 1 });
+  recept(['BV'], { B: 41, V: verf(k) }, id, 2);
+}
+for (const k of tegelKleuren) {
+  const id = nieuwBlok('tegel_' + k, { tex: ['tegel_' + k], hard: 1.2, gereedschap: 'houweel', niveau: 1 });
+  recept(['BV'], { B: gebakkenKlei, V: verf(k) }, id, 2);
+}
+
+// ---------- Gekleurd doek, glas, planken en beton ----------
+for (const k of Object.keys(KLEUREN).filter(k => k !== 'wit')) {
+  const id = nieuwBlok('doek_' + k, { tex: ['doek_' + k], hard: 0.8 });
+  recept(['WV'], { W: 31, V: verf(k) }, id);
+}
+for (const k of ['rood', 'blauw', 'groen', 'geel', 'paars', 'roze', 'zwart', 'wit']) {
+  const id = nieuwBlok('glas_' + k, { tex: ['glas_' + k], hard: 0.3, dicht: false, drop: 0, glas: true });
+  recept(['GV'], { G: 16, V: verf(k) }, id);
+}
+const berkenPlank = nieuwBlok('berkenplank', { tex: ['berkenplank'], hard: 2, gereedschap: 'bijl' });
+const sparPlank = nieuwBlok('sparrenplank', { tex: ['sparrenplank'], hard: 2, gereedschap: 'bijl' });
+recept(['PM'], { P: 7, M: N('madelief') }, berkenPlank, 2);
+recept(['PV'], { P: 7, V: verf('bruin') }, sparPlank, 2);
+for (const k of ['rood', 'zwart', 'geel', 'wit', 'blauw', 'groen']) {
+  const id = nieuwBlok('plank_' + k, { tex: ['plank_' + k], hard: 2, gereedschap: 'bijl' });
+  recept(['PV'], { P: 7, V: verf(k) }, id, 2);
+}
+for (const k of ['wit', 'zwart', 'rood', 'blauw', 'groen', 'geel']) {
+  const id = nieuwBlok('beton_' + k, { tex: ['beton_' + k], hard: 2, gereedschap: 'houweel', niveau: 1 });
+  recept(['ZGZ', 'GVG', 'ZGZ'], { Z: 6, G: 11, V: verf(k) }, id, 4);
+}
+
+// ---------- Lichtblokken ----------
+const gloeisteen = nieuwBlok('gloeisteen', { tex: ['gloeisteen'], hard: 0.4, licht: 15 });
+recept(['FF', 'FF'], { F: 20 }, gloeisteen);
+for (const [naam, steen, licht] of [['robijnlamp', robijn, 13], ['saffierlamp', saffier, 13], ['topaaslamp', topaas, 14]]) {
+  const id = nieuwBlok(naam, { tex: [naam], hard: 0.4, licht });
+  recept(['E', 'F'], { E: steen, F: 20 }, id);
+}
+
+// ---------- Metalen platen en tralies ----------
+const plaat = (naam, stof, uit = 4) => {
+  const id = nieuwBlok(naam, { tex: [naam], hard: 4, gereedschap: 'houweel', niveau: 2 });
+  if (stof) recept(['XX', 'XX'], { X: stof }, id, uit);
+  return id;
+};
+const ijzerplaat = plaat('ijzerplaat', 257), koperplaat = plaat('koperplaat', koperstaaf), zilverplaat = plaat('zilverplaat', zilverstaaf);
+const patina = plaat('patina_plaat'), zwartMetaal = plaat('zwarte_metaalplaat');
+recept(['PV'], { P: koperplaat, V: verf('turkoois') }, patina);
+recept(['PV'], { P: ijzerplaat, V: verf('zwart') }, zwartMetaal);
+const tralie = nieuwBlok('tralie', { tex: ['tralie'], hard: 3, gereedschap: 'houweel', niveau: 2, dicht: false, glas: true });
+recept(['III', 'III'], { I: 257 }, tralie, 8);
+
+// ---------- Overige bouwblokken ----------
+const ijs = nieuwBlok('ijs', { tex: ['ijs'], hard: 0.5, gereedschap: 'houweel' });
+const pakijs = nieuwBlok('pakijs', { tex: ['pakijs'], hard: 0.8, gereedschap: 'houweel' });
+const sneeuwblok = nieuwBlok('sneeuwblok', { tex: ['sneeuw'], hard: 0.3, gereedschap: 'schep' });
+const hooiblok = nieuwBlok('hooiblok', { tex: ['hooiTop', 'hooiZij', 'hooiTop'], hard: 0.5 });
+const mos = nieuwBlok('mos', { tex: ['mos'], hard: 0.3, gereedschap: 'schep' });
+const kolenblok = nieuwBlok('kolenblok', { tex: ['kolenblok'], hard: 4, gereedschap: 'houweel', niveau: 1 });
+const roodZand = nieuwBlok('roodzand', { tex: ['roodzand'], hard: 0.5, gereedschap: 'schep', valt: true });
+const zwavelblok = nieuwBlok('zwavelblok', { tex: ['zwavelblok'], hard: 1.5, gereedschap: 'houweel', niveau: 1 });
+const boekenkast = nieuwBlok('boekenkast', { tex: ['plank', 'kastZij', 'plank'], hard: 1.5, gereedschap: 'bijl' });
+recept(['GV'], { G: 16, V: verf('lichtblauw') }, ijs);
+recept(['II', 'II'], { I: ijs }, pakijs);
+recept(['WI'], { W: 31, I: ijs }, sneeuwblok, 2);
+recept(['TTT', 'TTT', 'TTT'], { T: 267 }, hooiblok);
+recept(['VA'], { V: N('varen'), A: 2 }, mos, 2);
+recept(['KKK', 'KKK', 'KKK'], { K: 256 }, kolenblok);
+recept(['B'], { B: kolenblok }, 256, 9);
+recept(['ZV'], { Z: 6, V: verf('rood') }, roodZand, 2);
+recept(['KV'], { K: 256, V: verf('geel') }, zwavelblok);
+BRANDSTOF[kolenblok] = 80; BRANDSTOF[hooiblok] = 1;
+
+// ---------- Papier, boeken en eten ----------
+const papier = nieuwItem('papier'), boek = nieuwItem('boek');
+recept(['RRR'], { R: N('riet') }, papier, 3);
+recept(['P', 'P', 'P'], { P: papier }, boek);
+recept(['HHH', 'BBB', 'HHH'], { H: 7, B: boek }, boekenkast);
+const koekje = nieuwItem('koekje', { eten: 2 }), appelmoes = nieuwItem('appelmoes', { eten: 6 });
+const broodje = nieuwItem('broodje', { eten: 10 }), vleesspies = nieuwItem('vleesspies', { eten: 7 });
+recept(['TT'], { T: 267 }, koekje, 4);
+recept(['AA', 'AA'], { A: 263 }, appelmoes, 2);
+recept(['BV'], { B: 264, V: 262 }, broodje);
+recept(['V', 'S'], { V: 262, S: 260 }, vleesspies);
+
+const AANTAL_EXTRA = (volgBlok - 44) + (volgItem - 269) + 15;   // + 15 stuks gereedschap
+// =============================================================
 // 2. Alle plaatjes worden hier zelf getekend (16x16 pixels)
 // =============================================================
 const TEGEL = {};                       // naam -> nummer in de atlas
@@ -390,6 +581,166 @@ function icoon(id) {
   return (iconen[id] = c.toDataURL());
 }
 // =============================================================
+// 2x. Plaatjes voor de extra blokken en voorwerpen (zelf getekend, 16x16)
+// =============================================================
+const tint = (k, d) => k.map(v => Math.max(0, Math.min(255, v + d)));
+const meng2 = (a, b, t) => a.map((v, i) => Math.round(v * (1 - t) + b[i] * t));
+const rasterPunt = (x, y, b) => (x % b === 2 || x % b === 5) && (y % b === 2 || y % b === 5);
+
+// ---------- Steensoorten ----------
+tegel('marmer', (x, y) => ((x * 2 + y * 3) % 11 === 0 || (x * 3 - y * 2 + 40) % 17 === 0) ? [168, 170, 180] : [232, 232, 236], 8);
+tegel('marmerGep', (x, y) => rand(x, y) ? [196, 198, 206] : [238, 238, 242], 8);
+tegel('graniet', () => tr() < 0.18 ? [92, 60, 56] : tr() < 0.4 ? [198, 130, 112] : [168, 104, 88], 14);
+tegel('granietGep', (x, y) => rand(x, y) ? [118, 70, 60] : [176, 108, 92], 12);
+tegel('basaltTop', (x, y) => rand(x, y) ? [40, 40, 44] : [70, 70, 76], 10);
+tegel('basalt', x => x % 4 === 0 ? [34, 34, 38] : [58, 58, 64], 10);
+tegel('basaltGep', (x, y) => rand(x, y) ? [26, 26, 30] : [62, 62, 68], 8);
+tegel('leisteen', (x, y) => y % 3 === 0 ? [64, 76, 96] : [88, 102, 124], 12);
+tegel('leisteenStenen', (x, y) => (y % 8 === 0 || x === (y < 8 ? 0 : 8)) ? [58, 68, 88] : [92, 106, 128], 12);
+tegel('kalksteen', () => tr() < 0.2 ? [200, 192, 170] : [226, 220, 200], 12);
+tegel('mosStenen', (x, y) => ((x * 5 + y * 7) % 9 < 3) ? [70, 120, 56]
+  : (y % 8 === 0 || x === (y < 8 ? 0 : 8)) ? [86, 86, 90] : [136, 136, 140], 14);
+
+// ---------- Dakpannen en tegels ----------
+const dakKl = { rood: [176, 64, 50], blauw: [56, 86, 160], groen: [64, 130, 70], grijs: [110, 112, 120] };
+for (const [k, c] of Object.entries(dakKl)) {
+  tegel('dakpan_' + k, (x, y) => {
+    const xx = (x + ((y >> 2) % 2) * 4) % 8;
+    return (y % 4 === 3 || xx === 0) ? tint(c, -50) : y % 4 === 0 ? tint(c, 16) : c;
+  }, 14);
+}
+const tegelKl = { wit: [238, 238, 236], zwart: [34, 34, 38], blauw: [60, 110, 190], geel: [238, 204, 70] };
+for (const [k, c] of Object.entries(tegelKl)) {
+  tegel('tegel_' + k, (x, y) => (x % 8 === 0 || y % 8 === 0) ? tint(c, -40) : c, 6);
+}
+tegel('klei', () => [160, 166, 176], 14);
+tegel('gebakkenKlei', (x, y) => (y % 5 === 4) ? [166, 98, 74] : [190, 116, 88], 12);
+
+// ---------- Doek, glas, planken en beton ----------
+for (const [k, c] of Object.entries(KLEUREN)) {
+  if (k !== 'wit') tegel('doek_' + k, (x, y) => (x + y) % 2 === 0 ? c : tint(c, -12), 10);
+  tegel('beton_' + k, () => c, 6);
+}
+for (const k of ['rood', 'blauw', 'groen', 'geel', 'paars', 'roze', 'zwart', 'wit']) {
+  const c = KLEUREN[k];
+  // alleen heel of doorzichtig: een rand, strepen en stipjes
+  tegel('glas_' + k, (x, y) => rand(x, y) ? c : (x + y) % 3 === 0 ? tint(c, 24) : null, 6);
+}
+const hout = [176, 139, 86];
+tegel('berkenplank', (x, y) => (y % 4 === 0 || x === (y < 8 ? 4 : 11)) ? [180, 158, 112] : [222, 200, 150], 12);
+tegel('sparrenplank', (x, y) => (y % 4 === 0 || x === (y < 8 ? 4 : 11)) ? [80, 58, 36] : [112, 84, 56], 12);
+for (const k of ['rood', 'zwart', 'geel', 'wit', 'blauw', 'groen']) {
+  const c = meng2(KLEUREN[k], hout, 0.3);
+  tegel('plank_' + k, (x, y) => (y % 4 === 0 || x === (y < 8 ? 4 : 11)) ? tint(c, -44) : c, 12);
+}
+
+// ---------- Ertsen en metalen ----------
+tegel('kopererts', erts([198, 112, 72]));
+tegel('zilvererts', erts([224, 230, 242]));
+tegel('robijnerts', erts([230, 50, 90]));
+tegel('saffiererts', erts([70, 120, 235]));
+tegel('topaaserts', erts([255, 170, 60]));
+const blokKl = {
+  koperblok: [[150, 80, 50], [214, 128, 84]], zilverblok: [[150, 156, 170], [226, 232, 244]],
+  robijnblok: [[150, 20, 50], [236, 60, 96]], saffierblok: [[30, 60, 160], [80, 130, 240]],
+  topaasblok: [[190, 110, 30], [255, 176, 70]]
+};
+for (const [naam, [rd, mid]] of Object.entries(blokKl)) tegel(naam, (x, y) => rand(x, y) ? rd : mid, 12);
+const plaatTegel = (naam, rd, mid, nagel) => tegel(naam, (x, y) => rand(x, y) ? rd : rasterPunt(x, y, 8) ? nagel : mid, 8);
+plaatTegel('ijzerplaat', [120, 120, 126], [168, 170, 176], [96, 96, 102]);
+plaatTegel('koperplaat', [140, 76, 48], [200, 120, 80], [120, 62, 40]);
+plaatTegel('zilverplaat', [140, 146, 160], [214, 220, 232], [120, 126, 140]);
+plaatTegel('patina_plaat', [40, 100, 88], [72, 164, 142], [52, 124, 108]);
+plaatTegel('zwarte_metaalplaat', [20, 20, 24], [52, 52, 58], [36, 36, 42]);
+tegel('tralie', (x, y) => (x % 4 === 0 || y % 4 === 0) ? [100, 100, 106] : null, 10);
+
+// ---------- Lichtblokken ----------
+tegel('gloeisteen', (x, y) => ((x * 5 + y * 3) % 7 < 2) ? [255, 250, 190] : [250, 208, 90], 12);
+const lamp = (naam, rd, licht, donker) => tegel(naam, (x, y) => rand(x, y) ? [60, 60, 66]
+  : Math.hypot(x - 7.5, y - 7.5) < 5.5 ? licht : donker, 10);
+lamp('robijnlamp', 0, [255, 110, 130], [200, 40, 70]);
+lamp('saffierlamp', 0, [140, 190, 255], [40, 90, 210]);
+lamp('topaaslamp', 0, [255, 232, 130], [230, 170, 40]);
+
+// ---------- Overige bouwblokken ----------
+tegel('ijs', (x, y) => (x + y) % 9 < 2 ? [210, 232, 250] : [150, 200, 240], 10);
+tegel('pakijs', (x, y) => (x * 2 + y) % 11 < 2 ? [150, 190, 240] : [110, 160, 230], 10);
+tegel('hooiTop', (x, y) => Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) % 3 < 1 ? [190, 150, 50] : [232, 196, 84], 12);
+tegel('hooiZij', (x, y) => (y === 4 || y === 11) ? [150, 100, 40] : x % 3 === 0 ? [210, 170, 60] : [232, 196, 84], 12);
+tegel('mos', () => tr() < 0.3 ? [50, 104, 40] : [66, 126, 52], 20);
+tegel('kolenblok', () => tr() < 0.25 ? [60, 60, 66] : [34, 34, 38], 16);
+tegel('roodzand', () => [196, 110, 64], 18);
+tegel('zwavelblok', () => tr() < 0.2 ? [240, 150, 50] : [236, 216, 64], 16);
+const boekKl = [[190, 50, 50], [50, 90, 180], [60, 140, 70], [220, 190, 70], [130, 70, 160]];
+tegel('kastZij', (x, y) => (y < 2 || y > 13 || y === 7 || y === 8) ? [112, 82, 46]
+  : boekKl[((x >> 1) + (y > 8 ? 2 : 0)) % boekKl.length], 14);
+
+// ---------- Planten (doorzichtig, 16x16) ----------
+const GROEN = [60, 130, 44];
+const stengel = (x, y, van) => (x === 7 && y >= van) ? GROEN : null;
+const bloemVan = (r1, k1, r2, k2, y0 = 5) => (x, y) => {
+  const d = Math.hypot(x - 7.5, y - y0);
+  if (d < r1) return k1;
+  if (d < r2) return k2;
+  if (y === 12 && x > 7 && x < 11) return GROEN;
+  return stengel(x, y, y0 + 2);
+};
+tegel('roos', bloemVan(1.4, [250, 210, 120], 3.6, [200, 30, 50]), 14);
+tegel('zonnebloem', bloemVan(2, [110, 70, 30], 4.6, [250, 210, 40], 4), 14);
+tegel('madelief', bloemVan(1.2, [250, 210, 60], 3, [244, 244, 240], 7), 12);
+tegel('korenbloem', (x, y) => {
+  const dx = Math.abs(x - 7.5), dy = Math.abs(y - 5);
+  if (dx + dy < 1.6) return [40, 40, 90];
+  if (dx + dy < 4.2 && (dx < 1.2 || dy < 1.2 || dx + dy > 3.2)) return [60, 100, 220];
+  return stengel(x, y, 7);
+}, 14);
+tegel('lavendel', (x, y) => {
+  if (x === 7 && y > 9) return GROEN;
+  if (y >= 1 && y <= 9 && x >= 6 && x <= 9 && (x + y) % 2 === 0 && !(y === 1 && x !== 7)) return [140, 90, 200];
+  return null;
+}, 16);
+tegel('varen', (x, y) => {
+  if (y < 2) return null;
+  const breedte = (15 - y) / 2.1;
+  return Math.abs(x - 7.5) < breedte && (x + y) % 2 === 0 ? [56, 128, 46] : x === 7 && y > 7 ? [40, 96, 36] : null;
+}, 18);
+tegel('riet', (x, y) => {
+  if ([3, 7, 11].includes(x)) return y < 3 ? [130, 90, 50] : [110, 160, 70];
+  if ([4, 8, 12].includes(x) && y > 5) return [90, 140, 60];
+  return null;
+}, 14);
+tegel('klaver', (x, y) => {
+  const blad = [[4, 11], [8, 10], [11, 12], [6, 13]].some(([a, b]) => Math.hypot(x - a, y - b) < 2.4);
+  return blad ? [70, 156, 70] : null;
+}, 16);
+tegel('distel', (x, y) => {
+  if (Math.hypot(x - 7.5, y - 4) < 2.6 && y < 6) return [150, 80, 190];
+  if (y < 4 && (x + y) % 3 === 0 && Math.abs(x - 7.5) < 4.5) return [110, 160, 90];
+  if (x === 7 && y >= 6) return GROEN;
+  if ((y === 9 || y === 11) && Math.abs(x - 7.5) < 3) return [96, 150, 70];
+  return null;
+}, 16);
+
+// ---------- Pictogrammen voor de nieuwe voorwerpen (8x8 blokjes van 4 pixels) ----------
+const STAAF = ['........', '........', '...aaaa.', '..abbba.', '.abbba..', '.aaaa...', '........', '........'];
+const STEEN = ['........', '..aaaa..', '.abbbca.', '.abbcca.', '..acca..', '...aa...', '........', '........'];
+const POT = ['...dd...', '..dddd..', '.abbbba.', '.abccba.', '.abccba.', '.abbbba.', '..aaaa..', '........'];
+const metaalIcoon = { 'koperstaaf': ['#7a3c20', '#e8905c'], 'zilverstaaf': ['#8a909c', '#f2f4fa'] };
+for (const [naam, [a, b]] of Object.entries(metaalIcoon)) ITEMPLAATJES[N(naam)] = [STAAF, { a, b }];
+ITEMPLAATJES[N('robijn')] = [STEEN, { a: '#7a1030', b: '#ff7a96', c: '#e0345a' }];
+ITEMPLAATJES[N('saffier')] = [STEEN, { a: '#1a2f80', b: '#9cc0ff', c: '#3f6fe0' }];
+ITEMPLAATJES[N('topaas')] = [STEEN, { a: '#9a5a10', b: '#ffe0a0', c: '#ffa63c' }];
+const hex = k => '#' + k.map(v => v.toString(16).padStart(2, '0')).join('');
+for (const [k, c] of Object.entries(KLEUREN)) {
+  ITEMPLAATJES[N('verf_' + k)] = [POT, { a: hex(tint(c, -70)), b: hex(c), c: hex(tint(c, 50)), d: '#8a8a92' }];
+}
+ITEMPLAATJES[N('papier')] = [['........', '.aaaaaa.', '.abbbba.', '.acccca.', '.abbbba.', '.acccca.', '.aaaaaa.', '........'], { a: '#b8b0a0', b: '#f4f0e4', c: '#c8c0b0' }];
+ITEMPLAATJES[N('boek')] = [['........', '.aaaaaa.', '.abbbca.', '.abbbca.', '.abbbca.', '.abbbca.', '.aaaaaa.', '........'], { a: '#3a2410', b: '#8a4a2a', c: '#f4ecd0' }];
+ITEMPLAATJES[N('koekje')] = [['........', '..aaaa..', '.abbcba.', '.abbbba.', '.acbbba.', '.abbbba.', '..aaaa..', '........'], { a: '#8a5a28', b: '#d49a52', c: '#5e3414' }];
+ITEMPLAATJES[N('appelmoes')] = [['........', '........', '.cccccc.', '.abbbba.', '.abbbba.', '..aaaa..', '........', '........'], { a: '#7a5028', b: '#e8c860', c: '#a87838' }];
+ITEMPLAATJES[N('broodje')] = [['........', '..aaaa..', '.abbbba.', '.cddddc.', '.cdddc..', '.abbbba.', '..aaaa..', '........'], { a: '#8a5a22', b: '#cf9a48', c: '#4c9a34', d: '#b0404a' }];
+ITEMPLAATJES[N('vleesspies')] = [['......a.', '....cca.', '...ccab.', '..cca...', '.ccab...', '.ab.....', 'ab......', '........'], { a: '#9c7440', b: '#5e421f', c: '#b0404a' }];
+// =============================================================
 // 3. Oneindige wereld: landschap, grotten, ertsen en bomen
 // =============================================================
 let zaad = 1;
@@ -515,7 +866,7 @@ function genereer(cx, cz) {
     } else if (bioom === 'woestijn' && kans < 0.006) {
       for (let y = 1; y <= 1 + hoogte % 3; y++) zet(wx, h + y, wz, 22, true);
     } else if ((bioom === 'vlakte' || bioom === 'bos') && h < 58) {
-      if (kans > 0.066) zet(wx, h + 1, wz, 23, true);
+      if (kans > 0.066) zet(wx, h + 1, wz, hash(wx, 5, wz, 16) < 0.4 ? 23 : WILDE_PLANTEN[Math.floor(hash(wx, 6, wz, 17) * WILDE_PLANTEN.length)], true);
       else if (kans > 0.042) zet(wx, h + 1, wz, 24, true);
     }
   }
@@ -587,6 +938,12 @@ function zetRuw(x, y, z, b) {
   }
   return true;
 }
+// =============================================================
+// 3x. Nieuwe ertsen en planten in de wereld
+// =============================================================
+// blok, aantal aders per chunk, grootte, maximale hoogte
+ERTSEN.push([N('kopererts'), 10, 8, 56], [N('zilvererts'), 5, 6, 38],
+  [N('robijnerts'), 2, 4, 20], [N('saffiererts'), 2, 4, 18], [N('topaaserts'), 3, 5, 30]);
 // =============================================================
 // 4. Licht berekenen en chunks omzetten naar 3D-modellen
 // =============================================================
@@ -785,7 +1142,7 @@ function bouwChunk(c) {
       const buurId = kijk(nx, ny, nz), buur = BLOKKEN[buurId];
       if (buur.dicht) continue;
       if (vloeibaar && buurId === id) continue;
-      if (id === 16 && buurId === 16) continue;
+      if ((id === 16 || b.glas) && buurId === id) continue;
       const naam = b.tex[f === 3 ? 0 : f === 2 ? (b.tex[2] ? 2 : 0) : (b.tex[1] ? 1 : 0)];
       const punten = [], uvs = [], lichten = [], helder = [];
       for (const [hx, hy, hz, u, v] of k.h) {
@@ -1395,6 +1752,7 @@ function steunt(id, onder) {
   if (id >= 37 && id <= 39) return onder === 36;
   if (id === 22) return onder === 6 || onder === 22;
   if (id === 20) return BLOKKEN[onder].vast;
+  if (BLOKKEN[id].plantOp) return BLOKKEN[id].plantOp.includes(onder);
   return true;
 }
 

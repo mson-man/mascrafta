@@ -1,6 +1,6 @@
 // Bewaart het spel op het apparaat, zodat het ook zonder internet start.
 // Verander dit nummer bij elke nieuwe versie, dan wordt alles vernieuwd.
-const VERSIE = 'blokkenwereld-v2';
+const VERSIE = 'blokkenwereld-v3';
 const BESTANDEN = ['./', 'index.html', 'game.js', 'three.min.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
